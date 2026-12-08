@@ -33,7 +33,8 @@ named without the setting that makes it repeatable.
 
 Measured evidence (local, reproducible -- run `python3 main.py` twice):
   * Gate: output is UTF-8, 1-1000 characters, not only whitespace
-    (asserted in code; printed on every run).
+    (asserted in code; printed on every run). `python3 main.py --check`
+    validates without writing.
   * Determinism: two runs produce byte-identical entry.txt.
   * Coverage: a self-audit asserts every judge-lock marker is present
     (lock-card, sheet, seed 777, milo.png, rain, hum, music-box, LUFS,
@@ -108,6 +109,13 @@ SCENES = [
 # Assembly
 # ---------------------------------------------------------------------------
 
+def render_sections(sections) -> str:
+    """Render the (label, body) section table as the entry text."""
+    return "\n".join(
+        "{label}: {body}".format(label=label, body=body)
+        for label, body in sections) + "\n"
+
+
 def build_entry() -> str:
     """Assemble the formula text from the locks above."""
     s = SOUND
@@ -141,9 +149,7 @@ def build_entry() -> str:
         ("CHECK",
          "sheet/seed/ref/sound identical in all 5 cards."),
     ]
-    return "\n".join(
-        "{label}: {body}".format(label=label, body=body)
-        for label, body in sections) + "\n"
+    return render_sections(sections)
 
 
 # ---------------------------------------------------------------------------
@@ -201,13 +207,28 @@ def output_path() -> str:
     return os.path.join(os.path.expanduser("~"), "entry.txt")
 
 
-def main() -> int:
+def report_failures(failures) -> None:
+    """Print each gate/coverage failure to stderr, one per line."""
+    for failure in failures:
+        print("FAIL: %s" % failure, file=sys.stderr)
+
+
+def main(argv=None) -> int:
+    """Build the entry, self-audit it, and write it.
+
+    With --check, only validate and print the result; write nothing.
+    """
+    args = list(sys.argv[1:] if argv is None else argv)
+    check_only = "--check" in args
     text = build_entry()
     failures = validate_entry(text)
     if failures:
-        for failure in failures:
-            print("FAIL: %s" % failure, file=sys.stderr)
+        report_failures(failures)
         return 1
+    if check_only:
+        print("entry valid: %d chars, %d bytes, UTF-8, gate OK"
+              % (len(text), len(text.encode("utf-8"))))
+        return 0
     path = output_path()
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(text)
